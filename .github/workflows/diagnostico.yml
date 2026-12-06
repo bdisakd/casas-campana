@@ -1,0 +1,28 @@
+name: Diagnostico
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  diagnosticar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.32.3 playwright==1.49.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m scraper.diagnostico
+        continue-on-error: true
+      - name: Guardar diagnostico
+        run: |
+          git config user.name "relevamiento-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add docs/data/diagnostico.txt
+          git diff --cached --quiet || git commit -m "Diagnostico"
+          git push
