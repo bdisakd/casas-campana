@@ -1,0 +1,37 @@
+name: Relevamiento diario
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  relevar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.32.3 playwright==1.49.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Relevar inmobiliarias
+        id: relevar
+        run: python -m scraper.run
+        continue-on-error: true
+      - name: Guardar datos
+        run: |
+          git config user.name "relevamiento-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add docs/data
+          git diff --cached --quiet || git commit -m "Relevamiento $(date -u +%F)"
+          git push
+      - name: Avisar si algún sitio falló
+        if: steps.relevar.outcome == 'failure'
+        run: |
+          echo "Alguna inmobiliaria falló o devolvió 0 resultados."
+          exit 1
