@@ -1,32 +1,46 @@
-"""CADEMA - el listado carga por JavaScript, se usa navegador (Playwright)."""
-import re
-from .base import Listing, parse_price, parse_specs, dedupe
-from .browser import browser_page, load, links, detail
+"""CADEMA - usa la API JSON (formato Tokko Broker) que alimenta su propia web."""
+import json
+from .base import Listing, get
 
 name = "cadema"
-BASE = "https://cademaprop.com.ar"
+API = "https://cademaprop.com.ar/api/properties.php?page={}&limit=30&sort=recent_desc&property_type=house"
 
 
-def parse(page, url: str):
-    d = detail(page, url)
-    blob = d["title"] + " " + d["text"]
-    if "campana" not in blob.lower():  # tambien publican Zarate y Exaltacion de la Cruz
+def num(x):
+    try:
+        return float(x) or None
+    except (TypeError, ValueError):
         return None
-    price, cur = parse_price(d["text"])
-    imgs = dedupe([d["og_image"]] + [i for i in d["imgs"] if re.search(r"\.(jpe?g|png|webp)", i, re.I) and "logo" not in i])
-    return Listing(source=name, external_id=url.rstrip("/").split("/")[-1], url=url,
-                   title=d["title"].split("|")[0].strip(), price=price, currency=cur,
-                   description=d["desc"], images=imgs, **parse_specs(d["text"]))
 
 
 def run():
-    with browser_page() as page:
-        load(page, f"{BASE}/propiedades/?tipo=house&operation=sale", scroll=10)
-        for url in links(page, r"cademaprop\.com\.ar/propiedad(?:es)?/[^/?#]+"):
-            try:
-                item = parse(page, url)
-            except Exception as e:
-                print("[err]", name, url, e)
-                continue
-            if item:
-                yield item
+    page = 1
+    while True:
+        data = json.loads(get(API.format(page)))
+        for p in data.get("objects", []):
+            loc = p.get("location") or {}
+            sale = next((o for o in p.get("operations") or [] if o.get("operation_type") == "Sale"), None)
+            if not sale or "campana" not in (loc.get("full_location") or "").lower():
+                continue  # solo ventas en Campana (tambien publican Zarate y otras zonas)
+            price = (sale.get("prices") or [{}])[0]
+            photos = sorted(p.get("photos") or [], key=lambda f: (not f.get("is_front_cover"), f.get("order", 0)))
+            addr = p.get("real_address") or p.get("address") or ""
+            barrio = loc.get("name") if loc.get("type") == "Neighborhood" else ""
+            yield Listing(
+                source=name,
+                external_id=str(p["id"]),
+                url=p.get("public_url") or "https://cademaprop.com.ar/propiedades/",
+                title=p.get("publication_title") or addr,
+                address=addr + (f", {barrio}" if barrio else ""),
+                price=price.get("price"),
+                currency=price.get("currency") or "",
+                bedrooms=p.get("suite_amount") or None,
+                bathrooms=p.get("bathroom_amount") or None,
+                garages=p.get("parking_lot_amount") or None,
+                area_m2=num(p.get("roofed_surface")) or num(p.get("total_surface")),
+                description=(p.get("description") or "").strip(),
+                images=[f["image"] for f in photos if f.get("image")],
+            )
+        if page >= (data.get("meta") or {}).get("total_pages", 1) or not data.get("objects"):
+            break
+        page += 1
