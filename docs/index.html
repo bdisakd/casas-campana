@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casas en venta en Campana</title>
+<style>
+:root{--bg:#eef1f2;--card:#fff;--ink:#13222b;--mute:#5d6e77;--line:#d5dde0;--river:#1f5f7a;--new:#2f7a50;--drop:#b26a00}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1a20;--card:#17262e;--ink:#e6eef1;--mute:#94a7b0;--line:#27404b;--river:#6fb6d3;--new:#6cc38f;--drop:#e8a94a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+header{padding:28px 20px 8px;max-width:1200px;margin:auto}
+h1{font:700 clamp(1.7rem,4vw,2.6rem)/1.1 Georgia,"Times New Roman",serif;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:0}
+.bar{max-width:1200px;margin:16px auto;padding:0 20px;display:flex;flex-wrap:wrap;gap:10px}
+.bar input,.bar select{padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
+.bar input[type=search]{flex:1 1 220px}.bar input[type=number]{width:120px}
+#count{max-width:1200px;margin:0 auto;padding:0 20px;color:var(--mute)}
+main{max-width:1200px;margin:12px auto 40px;padding:0 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+.card:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--river);outline-offset:2px}
+.ph{aspect-ratio:4/3;background:var(--line) center/cover no-repeat;position:relative}
+.badges{position:absolute;left:8px;top:8px;display:flex;gap:6px}
+.b{font-size:.78rem;font-weight:600;padding:3px 8px;border-radius:4px;background:var(--card);color:var(--ink)}
+.b.new{color:var(--new)}.b.drop{color:var(--drop)}
+.body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px;flex:1}
+.price{font:700 1.45rem/1 Georgia,serif;font-variant-numeric:tabular-nums;color:var(--river)}
+.ttl{font-weight:600}.meta{color:var(--mute);font-size:.9rem}
+.src{margin-top:auto;padding-top:6px;color:var(--mute);font-size:.85rem}
+#more{display:block;margin:0 auto 50px;padding:10px 22px;border:1px solid var(--river);background:none;color:var(--river);border-radius:6px;font:inherit;cursor:pointer}
+.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:50px 0}
+dialog{width:min(920px,96vw);max-height:94vh;border:0;border-radius:10px;padding:0;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#000a}
+.hero{width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--line);display:block}
+.thumbs{display:flex;gap:6px;overflow-x:auto;padding:8px 16px}
+.thumbs img{height:60px;aspect-ratio:4/3;object-fit:cover;border-radius:4px;cursor:pointer;opacity:.6;border:2px solid transparent}
+.thumbs img.on{opacity:1;border-color:var(--river)}
+.dbody{padding:4px 22px 22px}
+.dbody p{white-space:pre-line;max-width:70ch}
+.row{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--mute)}
+.btn{display:inline-block;margin:6px 10px 0 0;padding:9px 16px;border-radius:6px;background:var(--river);color:#fff;text-decoration:none;border:0;font:inherit;cursor:pointer}
+.btn.alt{background:none;color:var(--river);border:1px solid var(--river)}
+</style>
+</head>
+<body>
+<header><h1>Casas en venta en Campana</h1><p class="sub" id="upd">Cargando…</p></header>
+<form class="bar" id="f" onsubmit="return false">
+  <input type="search" id="q" placeholder="Buscar por calle, barrio o palabra" aria-label="Buscar">
+  <select id="source" aria-label="Inmobiliaria"><option value="">Todas las inmobiliarias</option><option value="aitor">Aitor Demarco</option><option value="gomezayerra">Gómez Ayerra</option><option value="cadema">CADEMA</option></select>
+  <input type="number" id="max" placeholder="Precio máx. (USD)" min="0" aria-label="Precio máximo en dólares">
+  <select id="bed" aria-label="Dormitorios"><option value="">Dormitorios</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
+  <select id="sort" aria-label="Orden"><option value="recent">Más recientes</option><option value="price_asc">Menor precio</option><option value="price_desc">Mayor precio</option></select>
+</form>
+<div id="count"></div>
+<main id="grid"></main>
+<button id="more" hidden>Ver más</button>
+<dialog id="dlg"></dialog>
+<script>
+const $=id=>document.getElementById(id),N=24;
+const SRC={aitor:'Aitor Demarco',gomezayerra:'Gómez Ayerra',cadema:'CADEMA'};
+const money=(p,c)=>p?(c==='ARS'?'$ ':'USD ')+Math.round(p).toLocaleString('es-AR'):'Consultar precio';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+let DATA=[],view=[],shown=0,BASE='';
+function specs(p){return [p.bedrooms&&p.bedrooms+' dorm.',p.bathrooms&&p.bathrooms+' baños',p.garages&&p.garages+' cocheras',p.area_m2&&p.area_m2+' m²'].filter(Boolean).join(' · ')}
+function enrich(p){const h=p.history||[],l=h[h.length-1],q=h[h.length-2];
+  p.drop=!!(l&&q&&l.currency===q.currency&&l.price<q.price);
+  p.isNew=p.first_seen.slice(0,10)>BASE&&(Date.now()-new Date(p.first_seen))<3*864e5}
+function card(p){
+  const img=(p.images||[])[0]?`style="background-image:url('${esc(p.images[0])}')"`:'';
+  const bd=(p.isNew?'<span class="b new">Nueva</span>':'')+(p.drop?'<span class="b drop">Bajó de precio</span>':'');
+  return `<article class="card" tabindex="0" data-id="${esc(p.id)}"><div class="ph" ${img} role="img" aria-label="Foto de ${esc(p.title)}"><div class="badges">${bd}</div></div><div class="body"><div class="price">${money(p.price,p.currency)}</div><div class="ttl">${esc(p.title)}</div><div class="meta">${esc(specs(p))||'Sin datos de ambientes'}</div><div class="src">${SRC[p.source]||p.source}</div></div></article>`}
+function apply(){
+  const q=norm($('q').value),src=$('source').value,max=+$('max').value,bed=+$('bed').value,sort=$('sort').value;
+  view=DATA.filter(p=>p.status==='active'&&(!src||p.source===src)&&(!bed||(p.bedrooms||0)>=bed)
+    &&(!max||(p.currency==='USD'&&p.price&&p.price<=max))&&(!q||norm([p.title,p.address,p.description].join(' ')).includes(q)));
+  const pr=p=>p.price&&p.currency==='USD'?p.price:(sort==='price_asc'?Infinity:-1);
+  if(sort==='recent')view.sort((a,b)=>b.first_seen.localeCompare(a.first_seen));
+  else view.sort((a,b)=>sort==='price_asc'?pr(a)-pr(b):pr(b)-pr(a));
+  shown=0;$('grid').innerHTML='';more();
+  $('count').textContent=view.length+(view.length===1?' casa':' casas')}
+function more(){
+  const items=view.slice(shown,shown+N);shown+=items.length;
+  $('grid').insertAdjacentHTML('beforeend',items.map(card).join('')||(shown?'':'<div class="empty">No hay casas con esos filtros. Probá ampliar el precio o quitar la búsqueda.</div>'));
+  $('more').hidden=shown>=view.length}
+function open_(id){
+  const p=DATA.find(x=>x.id===id),d=$('dlg'),im=(p.images||[]).length?p.images:[''];
+  const h=p.history||[],hist=h.length>1?`<p class="meta">Historial: ${h.map(x=>x.date+' '+money(x.price,x.currency)).join(' → ')}</p>`:'';
+  d.innerHTML=`<img class="hero" id="hero" src="${esc(im[0])}" alt="Foto de ${esc(p.title)}"><div class="thumbs">${im.map((s,i)=>`<img src="${esc(s)}" class="${i?'':'on'}" alt="Foto ${i+1}" loading="lazy">`).join('')}</div><div class="dbody"><div class="price">${money(p.price,p.currency)}</div><h2>${esc(p.title)}</h2><div class="row"><span>${esc(specs(p))}</span><span>${SRC[p.source]||p.source}</span></div><p>${esc(p.description)}</p>${hist}<a class="btn" href="${esc(p.url)}" target="_blank" rel="noopener">Ver en la inmobiliaria</a><button class="btn alt" onclick="dlg.close()">Cerrar</button></div>`;
+  d.querySelectorAll('.thumbs img').forEach(t=>t.onclick=()=>{$('hero').src=t.src;d.querySelectorAll('.thumbs img').forEach(x=>x.classList.toggle('on',x===t))});
+  d.showModal()}
+$('grid').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)open_(c.dataset.id)});
+$('grid').addEventListener('keydown',e=>{if(e.key==='Enter'){const c=e.target.closest('.card');if(c)open_(c.dataset.id)}});
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlg').close()});
+$('more').onclick=more;
+let t;$('f').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(apply,250)});
+fetch('data/propiedades.json?'+Date.now()).then(r=>r.json()).then(j=>{
+  DATA=j.properties;BASE=DATA.map(p=>p.first_seen.slice(0,10)).sort()[0]||'';DATA.forEach(enrich);
+  $('upd').textContent=j.updated?'Última actualización: '+new Date(j.updated).toLocaleString('es-AR',{dateStyle:'long',timeStyle:'short'}):'Todavía no hay datos: el primer relevamiento se ejecuta desde la pestaña Actions.';
+  apply()}).catch(()=>{$('upd').textContent='No se pudieron cargar los datos.'});
+</script>
+</body>
+</html>
